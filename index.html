@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Murmuration</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080b16'/%3E%3Cpath d='M16 25s-9-5.6-9-11.5C7 10 9.6 8 12.3 8c1.7 0 3.1.9 3.7 2.2C16.6 8.9 18 8 19.7 8 22.4 8 25 10 25 13.5 25 19.4 16 25 16 25z' fill='%23fb7185'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --glass: rgba(10, 14, 26, 0.72);
+    --glass-menu: rgba(12, 17, 32, 0.94);
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #f8fafc;
+    --muted: rgba(248, 250, 252, 0.58);
+    --accent: #fb7185;
+    --accent-2: #f43f5e;
+    --accent-soft: rgba(251, 113, 133, 0.18);
+    --accent-text: #fda4af;
+    --btn-fg: #ffffff;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #060913;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    color: var(--text);
+    user-select: none;
+    touch-action: none;
+  }
+
+  canvas#stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+    z-index: 1;
+    cursor: crosshair;
+  }
+
+  .dock-wrap {
+    position: fixed;
+    left: 50%;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 20;
+    width: min(780px, calc(100vw - 16px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    pointer-events: none;
+  }
+
+  .controls-bar {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 18px;
+    background: var(--glass);
+    backdrop-filter: blur(18px) saturate(155%);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+    transition: background 0.4s ease;
+  }
+
+  .dd {
+    position: relative;
+  }
+
+  .dd-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease;
+  }
+
+  .dd-btn:hover, .dd.open .dd-btn {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .dd-caret {
+    font-size: 9px;
+    opacity: 0.7;
+    transition: transform 0.16s ease;
+  }
+
+  .dd.open .dd-caret {
+    transform: rotate(180deg);
+  }
+
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    display: inline-block;
+  }
+
+  .dd-menu {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(100% + 8px);
+    min-width: 156px;
+    max-height: min(300px, 46vh);
+    overflow-y: auto;
+    padding: 5px;
+    border-radius: 14px;
+    background: var(--glass-menu);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 40;
+    scrollbar-width: none;
+  }
+
+  .dd-menu::-webkit-scrollbar { display: none; }
+
+  .dd.open .dd-menu {
+    display: flex;
+  }
+
+  .dd-item {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .dd-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+  }
+
+  .dd-item.active {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .count-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 11px;
+  }
+
+  .count-box input[type="range"] {
+    width: 60px;
+    height: 3px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .count-num {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--text);
+    min-width: 32px;
+    text-align: right;
+  }
+
+  .dock-row {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 999px;
+    background: var(--glass);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid var(--border);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+    transition: background 0.4s ease;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.14s ease, background 0.16s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .icon-btn:active {
+    transform: scale(0.92);
+  }
+
+  .icon-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .icon-btn.has-img {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .icon-btn.has-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .clear-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 0;
+    background: rgba(255, 255, 255, 0.11);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1;
+    display: none;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .clear-btn.visible {
+    display: grid;
+  }
+
+  .input-box {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 6px;
+  }
+
+  .input-box input {
+    width: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 14.5px;
+    font-weight: 500;
+  }
+
+  .input-box input::placeholder {
+    color: rgba(248, 250, 252, 0.36);
+    font-weight: 400;
+  }
+
+  .char-badge {
+    font-size: 10px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .build-btn {
+    border: 0;
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--btn-fg);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-shadow: 0 6px 20px var(--accent-soft);
+    transition: transform 0.14s ease, filter 0.14s ease, background 0.3s ease;
+  }
+
+  .build-btn:hover {
+    filter: brightness(1.08);
+  }
+
+  .build-btn:active {
+    transform: scale(0.95);
+  }
+
+  @media (max-width: 580px) {
+    .dock-wrap {
+      width: calc(100vw - 12px);
+      bottom: max(8px, env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+    .controls-bar {
+      gap: 4px;
+      padding: 5px 6px;
+      border-radius: 14px;
+    }
+    .dd-btn {
+      padding: 4px 8px;
+      font-size: 10.5px;
+    }
+    .count-box {
+      padding: 2px 6px;
+    }
+    .count-box input[type="range"] {
+      width: 44px;
+    }
+    .dock-row {
+      padding: 5px 6px;
+      gap: 4px;
+    }
+    .icon-btn {
+      width: 31px;
+      height: 31px;
+    }
+    .build-btn {
+      height: 32px;
+      padding: 0 13px;
+      font-size: 11px;
+    }
+    .char-badge {
+      display: none;
+    }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="dock-wrap">
+  <div class="controls-bar">
+    <!-- Environment / Species -->
+    <div class="dd" data-dd="env">
+      <button class="dd-btn" type="button">
+        <span class="dd-label" id="envLabel">Sky · Birds</span>
+        <span class="dd-caret">▾</span>
+      </button>
+      <div class="dd-menu">
+        <button class="dd-item active" type="button" data-val="sky">Sky · Birds</button>
+        <button class="dd-item" type="button" data-val="water">Water · Fish</button>
+      </div>
+    </div>
+
+    <!-- Romantic & Joyful Shapes -->
+    <div class="dd" data-dd="shape">
+      <button class="dd-btn" type="button">
+        <span class="dd-label" id="shapeLabel">Lub-Dub Heart</span>
+        <span class="dd-caret">▾</span>
+      </button>
+      <div class="dd-menu">
+        <button class="dd-item active" type="button" data-val="heart">Lub-Dub Heart</button>
+        <button class="dd-item" type="button" data-val="twin">Twin Hearts</button>
+        <button class="dd-item" type="button" data-val="infinity">Infinity Love</button>
+        <button class="dd-item" type="button" data-val="cupid">Cupid's Heart</button>
+        <button class="dd-item" type="button" data-val="rose">Rose Bloom</button>
+        <button class="dd-item" type="button" data-val="smile">Warm Smile</button>
+        <button class="dd-item" type="button" data-val="moon">Moon & Heart</button>
+        <button class="dd-item" type="button" data-val="story">Love Story ▶</button>
+        <button class="dd-item" type="button" data-val="free">Free Flock</button>
+      </div>
+    </div>
+
+    <!-- Color Combinations -->
+    <div class="dd" data-dd="palette">
+      <button class="dd-btn" type="button">
+        <span class="swatch" id="paletteSwatch" style="background:linear-gradient(135deg,#fb7185,#fda4af)"></span>
+        <span class="dd-label" id="paletteLabel">Rose Dusk</span>
+        <span class="dd-caret">▾</span>
+      </button>
+      <div class="dd-menu">
+        <button class="dd-item active" type="button" data-val="rose">
+          <span>Rose Dusk</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#f43f5e,#fda4af)"></span>
+        </button>
+        <button class="dd-item" type="button" data-val="sunset">
+          <span>Golden Sunset</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#fb923c,#f472b6)"></span>
+        </button>
+        <button class="dd-item" type="button" data-val="sakura">
+          <span>Sakura Dream</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#f9a8d4,#c084fc)"></span>
+        </button>
+        <button class="dd-item" type="button" data-val="biolume">
+          <span>Ocean Biolume</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#2dd4bf,#38bdf8)"></span>
+        </button>
+        <button class="dd-item" type="button" data-val="aurora">
+          <span>Aurora Mist</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#34d399,#a78bfa)"></span>
+        </button>
+        <button class="dd-item" type="button" data-val="starlight">
+          <span>Starlight Gold</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#fcd34d,#fef3c7)"></span>
+        </button>
+        <button class="dd-item" type="button" data-val="prism">
+          <span>Candy Prism</span>
+          <span class="swatch" style="background:linear-gradient(135deg,#fb7185,#fbbf24,#38bdf8)"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Transition Style -->
+    <div class="dd" data-dd="mode">
+      <button class="dd-btn" type="button">
+        <span class="dd-label" id="modeLabel">Swoop</span>
+        <span class="dd-caret">▾</span>
+      </button>
+      <div class="dd-menu">
+        <button class="dd-item active" type="button" data-val="swoop">Swoop</button>
+        <button class="dd-item" type="button" data-val="vortex">Vortex</button>
+        <button class="dd-item" type="button" data-val="bloom">Bloom</button>
+        <button class="dd-item" type="button" data-val="scatter">Scatter</button>
+      </div>
+    </div>
+
+    <!-- Export Ratio -->
+    <div class="dd" data-dd="ratio">
+      <button class="dd-btn" type="button">
+        <span class="dd-label" id="ratioLabel">1:1</span>
+        <span class="dd-caret">▾</span>
+      </button>
+      <div class="dd-menu">
+        <button class="dd-item active" type="button" data-val="1:1">1:1 Square</button>
+        <button class="dd-item" type="button" data-val="4:5">4:5 Portrait</button>
+        <button class="dd-item" type="button" data-val="16:9">16:9 Wide</button>
+      </div>
+    </div>
+
+    <!-- Count Slider -->
+    <div class="count-box">
+      <input id="countRange" type="range" min="220" max="1600" step="20" value="840" aria-label="Flock count" />
+      <span class="count-num" id="countNum">840</span>
+    </div>
+  </div>
+
+  <div class="dock-row">
+    <button class="icon-btn" id="imgBtn" type="button" aria-label="Upload photo">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <path d="m21 15-5-5L5 21" />
+      </svg>
+    </button>
+    <input type="file" id="fileInput" accept="image/*" hidden />
+    <button class="clear-btn" id="clearBtn" type="button" aria-label="Clear">×</button>
+
+    <div class="input-box">
+      <input id="textInput" type="text" maxlength="15" autocomplete="off" spellcheck="false" placeholder="Name, text, or emoji..." />
+      <span class="char-badge" id="charBadge">0/15</span>
+    </div>
+
+    <button class="build-btn" id="buildBtn" type="button">Build</button>
+
+    <button class="icon-btn" id="soundBtn" type="button" aria-label="Toggle sound">
+      <svg id="soundOffIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <line x1="23" y1="9" x2="17" y2="15" />
+        <line x1="17" y1="9" x2="23" y2="15" />
+      </svg>
+      <svg id="soundOnIcon" style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+      </svg>
+    </button>
+
+    <button class="icon-btn" id="dlBtn" type="button" aria-label="Download image">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7 10 12 15 17 10" />
+        <line x1="12" y1="15" x2="12" y2="3" />
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const sampleCanvas = document.createElement('canvas');
+  const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+  const exportCanvas = document.createElement('canvas');
+  const exportCtx = exportCanvas.getContext('2d');
+
+  // --- Curated Color Combinations ---
+  const PALETTES = {
+    rose: {
+      name: 'Rose Dusk',
+      swatch: 'linear-gradient(135deg,#f43f5e,#fda4af)',
+      accent: '#fb7185', accent2: '#f43f5e',
+      accentSoft: 'rgba(251, 113, 133, 0.2)', accentText: '#fda4af', btnFg: '#ffffff',
+      glass: 'rgba(13, 12, 26, 0.72)', glassMenu: 'rgba(15, 14, 30, 0.94)',
+      bg: ['#211535', '#0e1126', '#050712'],
+      aura1: 'rgba(244, 63, 94, 0.1)', aura2: 'rgba(139, 92, 246, 0.045)',
+      caustic: 'rgba(251, 113, 133, 0.06)',
+      mote: '255, 241, 242',
+      ribbon: '253, 186, 198',
+      particle: '253, 200, 210',
+      ripple: '251, 113, 133',
+      blush: [255, 145, 175],
+      baseCreature: [250, 224, 234],
+      accentDetail: [255, 228, 178],
+      stops: [[244, 63, 94], [251, 113, 133], [253, 164, 175], [255, 215, 186]]
+    },
+    sunset: {
+      name: 'Golden Sunset',
+      swatch: 'linear-gradient(135deg,#fb923c,#f472b6)',
+      accent: '#fb923c', accent2: '#f43f5e',
+      accentSoft: 'rgba(251, 146, 60, 0.2)', accentText: '#fdba74', btnFg: '#1c0f08',
+      glass: 'rgba(24, 13, 20, 0.74)', glassMenu: 'rgba(28, 15, 23, 0.94)',
+      bg: ['#3b1b2c', '#1c1024', '#090611'],
+      aura1: 'rgba(251, 146, 60, 0.11)', aura2: 'rgba(244, 114, 182, 0.055)',
+      caustic: 'rgba(253, 186, 116, 0.065)',
+      mote: '255, 237, 213',
+      ribbon: '253, 186, 116',
+      particle: '254, 215, 170',
+      ripple: '251, 146, 60',
+      blush: [255, 205, 130],
+      baseCreature: [255, 225, 196],
+      accentDetail: [255, 243, 196],
+      stops: [[244, 63, 94], [251, 113, 133], [251, 146, 60], [253, 224, 71]]
+    },
+    sakura: {
+      name: 'Sakura Dream',
+      swatch: 'linear-gradient(135deg,#f9a8d4,#c084fc)',
+      accent: '#f472b6', accent2: '#c084fc',
+      accentSoft: 'rgba(244, 114, 182, 0.2)', accentText: '#f9a8d4', btnFg: '#1b091d',
+      glass: 'rgba(20, 12, 30, 0.74)', glassMenu: 'rgba(22, 13, 34, 0.94)',
+      bg: ['#28163b', '#140d26', '#070512'],
+      aura1: 'rgba(244, 114, 182, 0.095)', aura2: 'rgba(192, 132, 252, 0.06)',
+      caustic: 'rgba(249, 168, 212, 0.06)',
+      mote: '252, 231, 243',
+      ribbon: '249, 168, 212',
+      particle: '245, 208, 254',
+      ripple: '244, 114, 182',
+      blush: [255, 205, 240],
+      baseCreature: [252, 224, 244],
+      accentDetail: [255, 244, 252],
+      stops: [[244, 114, 182], [249, 168, 212], [216, 180, 254], [255, 241, 248]]
+    },
+    biolume: {
+      name: 'Ocean Biolume',
+      swatch: 'linear-gradient(135deg,#2dd4bf,#38bdf8)',
+      accent: '#2dd4bf', accent2: '#38bdf8',
+      accentSoft: 'rgba(45, 212, 191, 0.2)', accentText: '#5eead4', btnFg: '#03151d',
+      glass: 'rgba(5, 18, 28, 0.74)', glassMenu: 'rgba(6, 22, 34, 0.94)',
+      bg: ['#0a364c', '#051c2c', '#020b14'],
+      aura1: 'rgba(45, 212, 191, 0.09)', aura2: 'rgba(56, 189, 248, 0.05)',
+      caustic: 'rgba(94, 234, 212, 0.065)',
+      mote: '165, 243, 252',
+      ribbon: '94, 234, 212',
+      particle: '165, 243, 252',
+      ripple: '45, 212, 191',
+      blush: [186, 252, 255],
+      baseCreature: [132, 232, 248],
+      accentDetail: [204, 251, 241],
+      stops: [[20, 184, 166], [45, 212, 191], [56, 189, 248], [165, 243, 252]]
+    },
+    aurora: {
+      name: 'Aurora Mist',
+      swatch: 'linear-gradient(135deg,#34d399,#a78bfa)',
+      accent: '#34d399', accent2: '#818cf8',
+      accentSoft: 'rgba(52, 211, 153, 0.2)', accentText: '#6ee7b7', btnFg: '#041812',
+      glass: 'rgba(8, 17, 26, 0.74)', glassMenu: 'rgba(9, 20, 32, 0.94)',
+      bg: ['#0e2a38', '#0c162b', '#040812'],
+      aura1: 'rgba(52, 211, 153, 0.095)', aura2: 'rgba(167, 139, 250, 0.065)',
+      caustic: 'rgba(110, 231, 183, 0.06)',
+      mote: '209, 250, 229',
+      ribbon: '110, 231, 183',
+      particle: '167, 243, 208',
+      ripple: '52, 211, 153',
+      blush: [196, 181, 253],
+      baseCreature: [167, 243, 220],
+      accentDetail: [224, 231, 255],
+      stops: [[16, 185, 129], [52, 211, 153], [56, 189, 248], [167, 139, 250]]
+    },
+    starlight: {
+      name: 'Starlight Gold',
+      swatch: 'linear-gradient(135deg,#fcd34d,#fef3c7)',
+      accent: '#fbbf24', accent2: '#f59e0b',
+      accentSoft: 'rgba(251, 191, 36, 0.2)', accentText: '#fde68a', btnFg: '#1b1304',
+      glass: 'rgba(14, 14, 22, 0.76)', glassMenu: 'rgba(17, 17, 27, 0.95)',
+      bg: ['#1b1c2e', '#0c0e1a', '#04050a'],
+      aura1: 'rgba(251, 191, 36, 0.085)', aura2: 'rgba(254, 243, 199, 0.04)',
+      caustic: 'rgba(253, 230, 138, 0.055)',
+      mote: '254, 249, 195',
+      ribbon: '253, 224, 71',
+      particle: '254, 243, 199',
+      ripple: '251, 191, 36',
+      blush: [255, 248, 220],
+      baseCreature: [253, 234, 184],
+      accentDetail: [255, 252, 235],
+      stops: [[217, 119, 6], [251, 191, 36], [253, 230, 138], [255, 251, 235]]
+    },
+    prism: {
+      name: 'Candy Prism',
+      swatch: 'linear-gradient(135deg,#fb7185,#fbbf24,#38bdf8)',
+      accent: '#e879f9', accent2: '#38bdf8',
+      accentSoft: 'rgba(232, 121, 249, 0.2)', accentText: '#f0abfc', btnFg: '#0e071a',
+      glass: 'rgba(14, 12, 28, 0.74)', glassMenu: 'rgba(16, 14, 34, 0.94)',
+      bg: ['#1d1438', '#0d1026', '#050612'],
+      aura1: 'rgba(232, 121, 249, 0.09)', aura2: 'rgba(56, 189, 248, 0.06)',
+      caustic: 'rgba(192, 132, 252, 0.065)',
+      mote: '243, 232, 255',
+      ribbon: '240, 171, 252',
+      particle: '253, 224, 71',
+      ripple: '232, 121, 249',
+      blush: [255, 255, 255],
+      baseCreature: [240, 210, 255],
+      accentDetail: [254, 240, 138],
+      stops: [[251, 113, 133], [251, 191, 36], [52, 211, 153], [56, 189, 248], [192, 132, 252]]
+    }
+  };
+
+  function detectCapacity() {
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = navigator.deviceMemory || 4;
+    const isSmall = Math.min(window.innerWidth, window.innerHeight) < 520;
+    const score = cores * 1.1 + mem * 1.3 - (isSmall ? 2.6 : 0);
+    if (score >= 12) return { max: 1800, def: 1100 };
+    if (score >= 7.5) return { max: 1300, def: 820 };
+    return { max: 860, def: 520 };
+  }
+  const sysCap = detectCapacity();
+
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+
+  let env = 'sky';              // 'sky' (birds) | 'water' (fish)
+  let paletteKey = 'rose';
+  let userLockedPalette = false;
+  let activeShape = 'heart';
+  let transitionMode = 'swoop';
+  let aspectRatio = '1:1';
+  let targetCount = sysCap.def;
+
+  let uploadedImg = null;
+  let uploadedImgUrl = null;
+  let hasFormation = false;
+  let formationTargets = [];
+  let formationCenter = { x: W * 0.5, y: H * 0.44 };
+  let transitionTime = 0;
+  const transitionDuration = 1.65;
+  let elapsed = 0;
+  let autoDemoDone = false;
+
+  const storySequence = ['heart', 'twin', 'infinity', 'rose', 'smile', 'moon'];
+  let storyMode = false;
+  let storyIndex = 0;
+  let storyTimer = 0;
+  const storyInterval = 6.2;
+
+  let beatCycle = 0;
+  let prevBeatPhase = 0;
+  let currentPulseScale = 1;
+  let smileBlink = 0;
+
+  const imgBtn = document.getElementById('imgBtn');
+  const fileInput = document.getElementById('fileInput');
+  const clearBtn = document.getElementById('clearBtn');
+  const textInput = document.getElementById('textInput');
+  const charBadge = document.getElementById('charBadge');
+  const buildBtn = document.getElementById('buildBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const soundOffIcon = document.getElementById('soundOffIcon');
+  const soundOnIcon = document.getElementById('soundOnIcon');
+  const dlBtn = document.getElementById('dlBtn');
+  const countRange = document.getElementById('countRange');
+  const countNum = document.getElementById('countNum');
+
+  countRange.max = String(sysCap.max);
+  countRange.value = String(sysCap.def);
+  countNum.textContent = String(sysCap.def);
+
+  function getPal() {
+    return PALETTES[paletteKey] || PALETTES.rose;
+  }
+
+  function applyPaletteUI(key) {
+    if (!PALETTES[key]) return;
+    paletteKey = key;
+    const p = PALETTES[key];
+    const root = document.documentElement.style;
+    root.setProperty('--accent', p.accent);
+    root.setProperty('--accent-2', p.accent2);
+    root.setProperty('--accent-soft', p.accentSoft);
+    root.setProperty('--accent-text', p.accentText);
+    root.setProperty('--btn-fg', p.btnFg);
+    root.setProperty('--glass', p.glass);
+    root.setProperty('--glass-menu', p.glassMenu);
+
+    document.getElementById('paletteLabel').textContent = p.name;
+    document.getElementById('paletteSwatch').style.background = p.swatch;
+
+    const dd = document.querySelector('.dd[data-dd="palette"]');
+    dd.querySelectorAll('.dd-item').forEach(i => i.classList.toggle('active', i.dataset.val === key));
+  }
+
+  // Smooth multi-stop color interpolation for any active palette
+  function samplePalette(u, brightBoost = 0) {
+    const stops = getPal().stops;
+    const clamped = Math.max(0, Math.min(0.9999, u));
+    const scaled = clamped * (stops.length - 1);
+    const idx = Math.floor(scaled);
+    const f = scaled - idx;
+    const c0 = stops[idx];
+    const c1 = stops[Math.min(stops.length - 1, idx + 1)];
+    const r = Math.min(255, Math.round(c0[0] + (c1[0] - c0[0]) * f + brightBoost * 35));
+    const g = Math.min(255, Math.round(c0[1] + (c1[1] - c0[1]) * f + brightBoost * 35));
+    const b = Math.min(255, Math.round(c0[2] + (c1[2] - c0[2]) * f + brightBoost * 35));
+    return [r, g, b];
+  }
+
+  // Synthesized Web Audio
+  const sound = {
+    ctx: null,
+    enabled: false,
+    lastChime: 0,
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    toggle() {
+      this.enabled = !this.enabled;
+      if (this.enabled) this.init();
+      soundBtn.classList.toggle('active', this.enabled);
+      soundOffIcon.style.display = this.enabled ? 'none' : 'block';
+      soundOnIcon.style.display = this.enabled ? 'block' : 'none';
+      if (this.enabled) this.playChime(0.5);
+    },
+    playHeartbeat(isDub = false) {
+      if (!this.enabled || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isDub ? 64 : 52, t);
+      osc.frequency.exponentialRampToValueAtTime(28, t + 0.16);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(isDub ? 0.12 : 0.18, t + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    },
+    playChime(normY = 0.5) {
+      if (!this.enabled || !this.ctx) return;
+      const now = performance.now();
+      if (now - this.lastChime < 95) return;
+      this.lastChime = now;
+      const notes = env === 'water'
+        ? [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33]
+        : [329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
+      const idx = Math.max(0, Math.min(notes.length - 1, Math.floor((1 - normY) * notes.length)));
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = env === 'water' ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(notes[idx], t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.045, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    }
+  };
+  soundBtn.addEventListener('click', () => sound.toggle());
+
+  const motes = Array.from({ length: 85 }, () => ({
+    nx: Math.random(),
+    ny: Math.random(),
+    r: 0.55 + Math.random() * 1.5,
+    p: Math.random() * Math.PI * 2,
+    speed: 0.4 + Math.random() * 1.1
+  }));
+
+  const pointer = {
+    x: W * 0.5, y: H * 0.44, vx: 0, vy: 0,
+    active: false, down: false, holdTime: 0
+  };
+  const touches = new Map();
+  const hoverTrail = [];
+  const trailParticles = [];
+  const ripples = [];
+  const eddies = [];
+  let lastTapTime = 0;
+  let lastTapPos = { x: 0, y: 0 };
+
+  class Boid {
+    constructor(x, y) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 2.0 + Math.random() * 2.4;
+      this.x = x ?? Math.random() * W;
+      this.y = y ?? Math.random() * (H * 0.82);
+      this.vx = Math.cos(ang) * spd;
+      this.vy = Math.sin(ang) * spd;
+      this.ax = 0;
+      this.ay = 0;
+      this.phase = Math.random() * Math.PI * 2;
+      this.size = 0.8 + Math.random() * 0.42;
+      this.colorSeed = Math.random();
+      this.hasTarget = false;
+      this.tx = this.x;
+      this.ty = this.y;
+      this.baseTx = this.x;
+      this.baseTy = this.y;
+      const initC = samplePalette(this.colorSeed);
+      this.tr = initC[0]; this.tg = initC[1]; this.tb = initC[2];
+      this.r = initC[0]; this.g = initC[1]; this.b = initC[2];
+      this.isEye = false;
+      this.swirlSeed = Math.random() * Math.PI * 2;
+      this.scatterVx = 0;
+      this.scatterVy = 0;
+      this.excited = 0;
+      this.blush = 0;
+    }
+    applyForce(fx, fy) {
+      this.ax += fx;
+      this.ay += fy;
+    }
+  }
+
+  let boids = [];
+
+  function syncBoidCount(n) {
+    while (boids.length < n) {
+      boids.push(new Boid(Math.random() * W, Math.random() * (H * 0.82)));
+    }
+    if (boids.length > n) boids.length = n;
+    if (hasFormation && formationTargets.length > 0) assignTargetsToBoids();
+  }
+
+  function getBounds() {
+    const dockReserve = Math.min(132, Math.max(92, H * 0.17));
+    const topMargin = Math.max(20, H * 0.04);
+    const sideMargin = Math.max(18, W * 0.05);
+    const availW = Math.max(180, W - sideMargin * 2);
+    const availH = Math.max(160, H - topMargin - dockReserve);
+
+    let rNum = 1;
+    if (aspectRatio === '4:5') rNum = 4 / 5;
+    else if (aspectRatio === '16:9') rNum = 16 / 9;
+
+    let bw = availW;
+    let bh = bw / rNum;
+    if (bh > availH) {
+      bh = availH;
+      bw = bh * rNum;
+    }
+    const cx = W * 0.5;
+    const cy = topMargin + availH * 0.49;
+    return { x: cx - bw * 0.5, y: cy - bh * 0.5, w: bw, h: bh, cx, cy, minDim: Math.min(bw, bh) };
+  }
+
+  function heartXY(t) {
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+    return [x / 17, y / 17];
+  }
+
+  function buildParametricShape(shapeName, bounds) {
+    const pts = [];
+    const { cx, cy, minDim } = bounds;
+    const R = minDim * 0.44;
+    const total = Math.max(900, targetCount);
+    const pal = getPal();
+
+    if (shapeName === 'heart') {
+      const outlineN = Math.floor(total * 0.48);
+      for (let i = 0; i < outlineN; i++) {
+        const t = (i / outlineN) * Math.PI * 2;
+        const [hx, hy] = heartXY(t);
+        const [r, g, b] = samplePalette(Math.abs(Math.sin(t * 0.5)) * 0.78, 0.2);
+        pts.push({ x: cx + hx * R, y: cy + hy * R, r, g, b, isOutline: true });
+      }
+      const fillN = total - outlineN;
+      for (let i = 0; i < fillN; i++) {
+        const t = Math.random() * Math.PI * 2;
+        const shell = Math.pow(Math.random(), 0.58) * 0.92;
+        const [hx, hy] = heartXY(t);
+        const [r, g, b] = samplePalette(0.15 + shell * 0.75, 0);
+        pts.push({ x: cx + hx * R * shell, y: cy + hy * R * shell, r, g, b, isOutline: false });
+      }
+    } else if (shapeName === 'twin') {
+      const hearts = [
+        { ox: -R * 0.34, oy: -R * 0.06, sc: 0.68, rot: -0.22, uBase: 0.1 },
+        { ox: R * 0.34, oy: R * 0.08, sc: 0.64, rot: 0.24, uBase: 0.65 }
+      ];
+      const perHeart = Math.floor(total / 2);
+      for (const h of hearts) {
+        const cosR = Math.cos(h.rot), sinR = Math.sin(h.rot);
+        for (let i = 0; i < perHeart; i++) {
+          const isEdge = i < perHeart * 0.55;
+          const t = isEdge ? (i / (perHeart * 0.55)) * Math.PI * 2 : Math.random() * Math.PI * 2;
+          const shell = isEdge ? 1 : Math.pow(Math.random(), 0.6) * 0.88;
+          const [hx, hy] = heartXY(t);
+          const rx = (hx * cosR - hy * sinR) * R * h.sc * shell;
+          const ry = (hx * sinR + hy * cosR) * R * h.sc * shell;
+          const [r, g, b] = samplePalette((h.uBase + shell * 0.25) % 1, isEdge ? 0.15 : 0);
+          pts.push({ x: cx + h.ox + rx, y: cy + h.oy + ry, r, g, b, isOutline: isEdge });
+        }
+      }
+    } else if (shapeName === 'infinity') {
+      const loopN = Math.floor(total * 0.72);
+      const a = R * 1.12;
+      for (let i = 0; i < loopN; i++) {
+        const t = (i / loopN) * Math.PI * 2;
+        const denom = 1 + Math.sin(t) * Math.sin(t);
+        const ix = (a * Math.cos(t)) / denom;
+        const iy = (a * Math.sin(t) * Math.cos(t)) / denom;
+        const jitter = (Math.random() - 0.5) * (R * 0.09);
+        const [r, g, b] = samplePalette(t / (Math.PI * 2), 0.1);
+        pts.push({ x: cx + ix + jitter, y: cy + iy + jitter, r, g, b, isOutline: true });
+      }
+      const coreN = total - loopN;
+      const [ar, ag, ab] = pal.accentDetail;
+      for (let i = 0; i < coreN; i++) {
+        const t = (i / coreN) * Math.PI * 2;
+        const shell = i % 3 === 0 ? 1 : 0.4 + Math.random() * 0.55;
+        const [hx, hy] = heartXY(t);
+        pts.push({ x: cx + hx * R * 0.28 * shell, y: cy + hy * R * 0.28 * shell, r: ar, g: ag, b: ab, isOutline: true });
+      }
+    } else if (shapeName === 'cupid') {
+      const heartN = Math.floor(total * 0.7);
+      for (let i = 0; i < heartN; i++) {
+        const isEdge = i < heartN * 0.55;
+        const t = isEdge ? (i / (heartN * 0.55)) * Math.PI * 2 : Math.random() * Math.PI * 2;
+        const shell = isEdge ? 1 : Math.pow(Math.random(), 0.6) * 0.88;
+        const [hx, hy] = heartXY(t);
+        const [r, g, b] = samplePalette(isEdge ? 0.15 : 0.55, isEdge ? 0.1 : 0);
+        pts.push({ x: cx + hx * R * 0.88 * shell, y: cy + hy * R * 0.88 * shell, r, g, b, isOutline: isEdge });
+      }
+      const arrowN = total - heartN;
+      const ang = -Math.PI * 0.22;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const px = -dy, py = dx;
+      const [ar, ag, ab] = pal.accentDetail;
+      for (let i = 0; i < arrowN; i++) {
+        const frac = i / arrowN;
+        if (frac < 0.68) {
+          const s = ((frac / 0.68) * 2 - 1) * R * 1.18;
+          pts.push({ x: cx + dx * s, y: cy + dy * s, r: ar, g: ag, b: ab, isOutline: true });
+        } else if (frac < 0.84) {
+          const u = (frac - 0.68) / 0.16;
+          const side = i % 2 === 0 ? 1 : -1;
+          const tipX = cx + dx * R * 1.22;
+          const tipY = cy + dy * R * 1.22;
+          pts.push({
+            x: tipX - dx * u * R * 0.24 + px * side * u * R * 0.13,
+            y: tipY - dy * u * R * 0.24 + py * side * u * R * 0.13,
+            r: ar, g: ag, b: ab, isOutline: true
+          });
+        } else {
+          const u = (frac - 0.84) / 0.16;
+          const side = i % 2 === 0 ? 1 : -1;
+          const tailX = cx - dx * R * 0.95 - dx * u * R * 0.22;
+          const tailY = cy - dy * R * 0.95 - dy * u * R * 0.22;
+          pts.push({
+            x: tailX + px * side * (0.04 + u * 0.14) * R,
+            y: tailY + py * side * (0.04 + u * 0.14) * R,
+            r: ar, g: ag, b: ab, isOutline: true
+          });
+        }
+      }
+    } else if (shapeName === 'rose') {
+      const layers = [
+        { k: 5, scale: 1.0, phase: 0, weight: 0.45, u: 0.1 },
+        { k: 5, scale: 0.72, phase: Math.PI / 5, weight: 0.35, u: 0.45 },
+        { k: 3, scale: 0.42, phase: 0.4, weight: 0.2, u: 0.8 }
+      ];
+      for (const l of layers) {
+        const count = Math.floor(total * l.weight);
+        for (let i = 0; i < count; i++) {
+          const t = (i / count) * Math.PI * 2;
+          const rad = R * l.scale * (0.28 + 0.72 * Math.abs(Math.cos(l.k * t * 0.5 + l.phase)));
+          const [r, g, b] = samplePalette(Math.min(0.99, l.u + (rad / R) * 0.22), 0.1);
+          pts.push({
+            x: cx + Math.cos(t) * rad,
+            y: cy + Math.sin(t) * rad,
+            r, g, b, isOutline: true
+          });
+        }
+      }
+    } else if (shapeName === 'smile') {
+      const faceN = Math.floor(total * 0.44);
+      const smileN = Math.floor(total * 0.26);
+      const eyeN = Math.floor(total * 0.18);
+      const cheekN = total - faceN - smileN - eyeN;
+
+      const [fr, fg, fb] = samplePalette(0.82, 0.15);
+      for (let i = 0; i < faceN; i++) {
+        const t = (i / faceN) * Math.PI * 2;
+        const rad = R * 0.94 + (Math.random() - 0.5) * 6;
+        pts.push({ x: cx + Math.cos(t) * rad, y: cy + Math.sin(t) * rad, r: fr, g: fg, b: fb, isOutline: true });
+      }
+      for (let i = 0; i < smileN; i++) {
+        const u = i / Math.max(1, smileN - 1);
+        const t = 0.22 * Math.PI + u * 0.56 * Math.PI;
+        const rad = R * 0.56 + (Math.random() - 0.5) * 7;
+        const [r, g, b] = samplePalette(0.15 + u * 0.55, 0.15);
+        pts.push({ x: cx + Math.cos(t) * rad, y: cy + R * 0.04 + Math.sin(t) * rad, r, g, b, isOutline: true });
+      }
+      const [er0, eg0, eb0] = pal.accentDetail;
+      for (let i = 0; i < eyeN; i++) {
+        const isLeft = i < eyeN / 2;
+        const u = (i % (eyeN / 2)) / Math.max(1, eyeN / 2 - 1);
+        const t = Math.PI + 0.18 * Math.PI + u * 0.64 * Math.PI;
+        const ex = cx + (isLeft ? -R * 0.33 : R * 0.33);
+        const ey = cy - R * 0.18;
+        const er = R * 0.15;
+        pts.push({
+          x: ex + Math.cos(t) * er,
+          y: ey + Math.sin(t) * er,
+          r: er0, g: eg0, b: eb0,
+          isOutline: true,
+          isEye: true,
+          eyeCenterY: ey
+        });
+      }
+      const [cr, cg, cb] = samplePalette(0.1, 0.15);
+      for (let i = 0; i < cheekN; i++) {
+        const isLeft = i % 2 === 0;
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.sqrt(Math.random()) * R * 0.13;
+        pts.push({
+          x: cx + (isLeft ? -R * 0.54 : R * 0.54) + Math.cos(ang) * rad,
+          y: cy + R * 0.11 + Math.sin(ang) * rad * 0.7,
+          r: cr, g: cg, b: cb, isOutline: false
+        });
+      }
+    } else if (shapeName === 'moon') {
+      const moonN = Math.floor(total * 0.68);
+      const heartN = total - moonN;
+      let tries = 0;
+      const [mr, mg, mb] = pal.accentDetail;
+      while (pts.length < moonN && tries < moonN * 14) {
+        tries++;
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.pow(Math.random(), 0.45) * R * 0.96;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        const cutDist = Math.hypot(px - R * 0.34, py + R * 0.12);
+        if (cutDist > R * 0.76) {
+          pts.push({ x: cx - R * 0.08 + px, y: cy + py, r: mr, g: mg, b: mb, isOutline: rad > R * 0.85 || cutDist < R * 0.83 });
+        }
+      }
+      for (let i = 0; i < heartN; i++) {
+        const t = (i / heartN) * Math.PI * 2;
+        const shell = i < heartN * 0.6 ? 1 : Math.pow(Math.random(), 0.6) * 0.85;
+        const [hx, hy] = heartXY(t);
+        const [r, g, b] = samplePalette(0.2 + shell * 0.3, 0.15);
+        pts.push({
+          x: cx + R * 0.36 + hx * R * 0.34 * shell,
+          y: cy - R * 0.08 + hy * R * 0.34 * shell,
+          r, g, b, isOutline: true
+        });
+      }
+    }
+    return pts;
+  }
+
+  function buildTextTargets(rawText, bounds) {
+    const chars = Array.from(rawText).slice(0, 15).join('');
+    const sw = 480, sh = 240;
+    sampleCanvas.width = sw;
+    sampleCanvas.height = sh;
+    sampleCtx.clearRect(0, 0, sw, sh);
+
+    let fontSize = 152;
+    const fontStack = '800 FONT_PX "SF Pro Rounded", "Inter", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    sampleCtx.font = fontStack.replace('FONT_PX', `${fontSize}px`);
+    const measured = sampleCtx.measureText(chars).width;
+    if (measured > sw * 0.9) {
+      fontSize = Math.max(36, Math.floor(fontSize * ((sw * 0.9) / Math.max(1, measured))));
+    }
+    sampleCtx.font = fontStack.replace('FONT_PX', `${fontSize}px`);
+    sampleCtx.textAlign = 'center';
+    sampleCtx.textBaseline = 'middle';
+    sampleCtx.fillStyle = '#ffffff';
+    sampleCtx.strokeStyle = '#ffffff';
+    sampleCtx.lineJoin = 'round';
+    sampleCtx.lineWidth = Math.max(2.5, fontSize * 0.045);
+    sampleCtx.fillText(chars, sw * 0.5, sh * 0.52);
+
+    const data = sampleCtx.getImageData(0, 0, sw, sh).data;
+    const edges = [], fills = [];
+
+    for (let y = 2; y < sh - 2; y += 2) {
+      for (let x = 2; x < sw - 2; x += 2) {
+        const idx = (y * sw + x) * 4;
+        if (data[idx + 3] < 55) continue;
+        const isEdge =
+          data[(y * sw + (x - 2)) * 4 + 3] < 55 ||
+          data[(y * sw + (x + 2)) * 4 + 3] < 55 ||
+          data[((y - 2) * sw + x) * 4 + 3] < 55 ||
+          data[((y + 2) * sw + x) * 4 + 3] < 55;
+
+        let r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+        const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+        if (sat < 0.15) {
+          [r, g, b] = samplePalette(x / sw, isEdge ? 0.15 : 0);
+        }
+        const pt = { x, y, r, g, b, isOutline: isEdge };
+        if (isEdge) edges.push(pt);
+        else fills.push(pt);
+      }
+    }
+
+    const combined = [...edges, ...fills];
+    if (!combined.length) return [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of combined) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const spanW = Math.max(1, maxX - minX);
+    const spanH = Math.max(1, maxY - minY);
+    const scale = Math.min((bounds.w * 0.92) / spanW, (bounds.h * 0.78) / spanH);
+    const ox = bounds.cx - (spanW * scale) * 0.5;
+    const oy = bounds.cy - (spanH * scale) * 0.5;
+
+    return combined.map(p => ({
+      x: ox + (p.x - minX) * scale,
+      y: oy + (p.y - minY) * scale,
+      r: p.r, g: p.g, b: p.b, isOutline: p.isOutline
+    }));
+  }
+
+  function buildImageTargets(img, bounds) {
+    const sw = 260, sh = 260;
+    sampleCanvas.width = sw;
+    sampleCanvas.height = sh;
+    sampleCtx.clearRect(0, 0, sw, sh);
+
+    const imgAspect = img.width / Math.max(1, img.height);
+    let dw = sw * 0.86, dh = dw / imgAspect;
+    if (dh > sh * 0.86) { dh = sh * 0.86; dw = dh * imgAspect; }
+    sampleCtx.drawImage(img, (sw - dw) * 0.5, (sh - dh) * 0.5, dw, dh);
+
+    const data = sampleCtx.getImageData(0, 0, sw, sh).data;
+    const cands = [];
+    for (let y = 2; y < sh - 2; y += 2) {
+      for (let x = 2; x < sw - 2; x += 2) {
+        const idx = (y * sw + x) * 4;
+        const a = data[idx + 3];
+        if (a < 30) continue;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        const grad =
+          Math.abs(data[(y * sw + x + 2) * 4] - data[(y * sw + x - 2) * 4]) +
+          Math.abs(data[((y + 2) * sw + x) * 4] - data[((y - 2) * sw + x) * 4]);
+        cands.push({
+          x, y, r, g, b,
+          weight: grad * 1.6 + (255 - luma * 0.6) * 0.4 + (a / 255) * 30,
+          isOutline: grad > 75
+        });
+      }
+    }
+    if (!cands.length) return [];
+    cands.sort((a, b) => b.weight - a.weight);
+    const pool = cands.slice(0, Math.min(cands.length, Math.max(targetCount * 2, 1100)));
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pool) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const spanW = Math.max(1, maxX - minX);
+    const spanH = Math.max(1, maxY - minY);
+    const scale = Math.min((bounds.w * 0.9) / spanW, (bounds.h * 0.9) / spanH);
+    const ox = bounds.cx - (spanW * scale) * 0.5;
+    const oy = bounds.cy - (spanH * scale) * 0.5;
+    return pool.map(p => ({
+      x: ox + (p.x - minX) * scale,
+      y: oy + (p.y - minY) * scale,
+      r: p.r, g: p.g, b: p.b, isOutline: p.isOutline
+    }));
+  }
+
+  function computeFormation(useCustom = false, retriggerTransition = true) {
+    const bounds = getBounds();
+    formationCenter = { x: bounds.cx, y: bounds.cy };
+
+    if (activeShape === 'free' && !useCustom) {
+      hasFormation = false;
+      formationTargets = [];
+      for (const b of boids) b.hasTarget = false;
+      return;
+    }
+
+    const txt = textInput.value.trim();
+    if (useCustom && uploadedImg) {
+      formationTargets = buildImageTargets(uploadedImg, bounds);
+    } else if (useCustom && txt.length > 0) {
+      formationTargets = buildTextTargets(txt, bounds);
+    } else {
+      const shapeKey = storyMode ? storySequence[storyIndex % storySequence.length] : activeShape;
+      formationTargets = buildParametricShape(shapeKey === 'story' ? 'heart' : shapeKey, bounds);
+    }
+
+    if (formationTargets.length > 0) {
+      hasFormation = true;
+      if (retriggerTransition) {
+        transitionTime = 0;
+        spawnRipple(bounds.cx, bounds.cy, getPal().ripple, activeShape === 'heart');
+      }
+      assignTargetsToBoids(retriggerTransition);
+    }
+  }
+
+  function assignTargetsToBoids(withScatter = true) {
+    if (!formationTargets.length) return;
+    const outlines = formationTargets.filter(t => t.isOutline);
+    const fills = formationTargets.filter(t => !t.isOutline);
+    const shuffle = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    };
+    const ordered = [...shuffle(outlines), ...shuffle(fills)];
+
+    for (let i = 0; i < boids.length; i++) {
+      const b = boids[i];
+      const t = ordered[i % ordered.length];
+      b.hasTarget = true;
+      b.baseTx = t.x;
+      b.baseTy = t.y;
+      b.tx = t.x;
+      b.ty = t.y;
+      b.tr = t.r;
+      b.tg = t.g;
+      b.tb = t.b;
+      b.isEye = Boolean(t.isEye);
+      b.eyeCenterY = t.eyeCenterY || t.y;
+      if (withScatter) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 7.5 + Math.random() * 9.5;
+        b.scatterVx = Math.cos(ang) * spd;
+        b.scatterVy = Math.sin(ang) * spd;
+        if (transitionMode === 'bloom') {
+          const dx = b.x - formationCenter.x;
+          const dy = b.y - formationCenter.y;
+          const d = Math.hypot(dx, dy) || 1;
+          b.vx -= (dx / d) * 4.5;
+          b.vy -= (dy / d) * 4.5;
+        }
+      }
+    }
+  }
+
+  function spawnRipple(x, y, color, isHeart = false) {
+    ripples.push({
+      x, y, r: 8,
+      maxR: isHeart ? Math.min(W, H) * 0.42 : 190,
+      alpha: isHeart ? 0.55 : 0.6,
+      color,
+      heart: isHeart
+    });
+  }
+
+  function spawnTrailParticle(x, y, vx, vy) {
+    if (trailParticles.length > 180) return;
+    if (env === 'water') {
+      trailParticles.push({
+        kind: 'bubble',
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: vx * 0.08 + (Math.random() - 0.5) * 0.6,
+        vy: -0.9 - Math.random() * 1.4,
+        r: 1.5 + Math.random() * 3.8,
+        wobble: Math.random() * Math.PI * 2,
+        life: 1.4 + Math.random() * 1.0,
+        maxLife: 2.4
+      });
+    } else {
+      trailParticles.push({
+        kind: 'feather',
+        x: x + (Math.random() - 0.5) * 10,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: vx * 0.14 + (Math.random() - 0.5) * 1.2,
+        vy: vy * 0.14 - 0.35 - Math.random() * 0.6,
+        rot: Math.atan2(vy, vx) + (Math.random() - 0.5) * 0.8,
+        vRot: (Math.random() - 0.5) * 2.4,
+        size: 3 + Math.random() * 4.5,
+        life: 1.1 + Math.random() * 0.8,
+        maxLife: 1.9
+      });
+    }
+  }
+
+  const shapeLabels = {
+    heart: 'Lub-Dub Heart',
+    twin: 'Twin Hearts',
+    infinity: 'Infinity Love',
+    cupid: "Cupid's Heart",
+    rose: 'Rose Bloom',
+    smile: 'Warm Smile',
+    moon: 'Moon & Heart',
+    story: 'Love Story ▶',
+    free: 'Free Flock'
+  };
+
+  function setShapeUI(val) {
+    const dd = document.querySelector('.dd[data-dd="shape"]');
+    dd.querySelectorAll('.dd-item').forEach(i => i.classList.toggle('active', i.dataset.val === val));
+    document.getElementById('shapeLabel').textContent = shapeLabels[val] || 'Custom';
+  }
+
+  document.querySelectorAll('.dd').forEach((dd) => {
+    const btn = dd.querySelector('.dd-btn');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !dd.classList.contains('open');
+      document.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open'));
+      if (willOpen) dd.classList.add('open');
+    });
+
+    dd.querySelectorAll('.dd-item').forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const type = dd.dataset.dd;
+        const val = item.dataset.val;
+        dd.querySelectorAll('.dd-item').forEach(i => i.classList.remove('active'));
+        item.classList.add('active');
+        dd.classList.remove('open');
+
+        if (type === 'env') {
+          env = val;
+          document.getElementById('envLabel').textContent = env === 'water' ? 'Water · Fish' : 'Sky · Birds';
+          trailParticles.length = 0;
+          if (!userLockedPalette) {
+            applyPaletteUI(env === 'water' ? 'biolume' : 'rose');
+          }
+          if (hasFormation) computeFormation(activeShape === 'custom', false);
+        } else if (type === 'palette') {
+          userLockedPalette = true;
+          applyPaletteUI(val);
+          if (hasFormation) computeFormation(activeShape === 'custom', false);
+        } else if (type === 'shape') {
+          storyMode = (val === 'story');
+          storyIndex = 0;
+          storyTimer = 0;
+          activeShape = val;
+          document.getElementById('shapeLabel').textContent = shapeLabels[val];
+          computeFormation(false, true);
+        } else if (type === 'mode') {
+          transitionMode = val;
+          document.getElementById('modeLabel').textContent = val.charAt(0).toUpperCase() + val.slice(1);
+          if (hasFormation) {
+            transitionTime = 0;
+            assignTargetsToBoids(true);
+          }
+        } else if (type === 'ratio') {
+          aspectRatio = val;
+          document.getElementById('ratioLabel').textContent = val;
+          if (hasFormation) computeFormation(activeShape === 'custom', false);
+        }
+      });
+    });
+  });
+
+  window.addEventListener('click', () => {
+    document.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open'));
+  });
+
+  countRange.addEventListener('input', () => {
+    targetCount = parseInt(countRange.value, 10);
+    countNum.textContent = String(targetCount);
+    syncBoidCount(targetCount);
+  });
+
+  function updateClearVis() {
+    const show = textInput.value.trim().length > 0 || Boolean(uploadedImg);
+    clearBtn.classList.toggle('visible', show);
+  }
+
+  function clearCustom() {
+    uploadedImg = null;
+    if (uploadedImgUrl) { URL.revokeObjectURL(uploadedImgUrl); uploadedImgUrl = null; }
+    fileInput.value = '';
+    imgBtn.classList.remove('has-img');
+    imgBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`;
+    textInput.value = '';
+    charBadge.textContent = '0/15';
+    updateClearVis();
+    if (activeShape === 'custom') {
+      activeShape = 'heart';
+      setShapeUI('heart');
+      computeFormation(false, true);
+    }
+  }
+
+  imgBtn.addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
+  clearBtn.addEventListener('click', clearCustom);
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (uploadedImgUrl) URL.revokeObjectURL(uploadedImgUrl);
+    const url = URL.createObjectURL(file);
+    uploadedImgUrl = url;
+    const img = new Image();
+    img.onload = () => {
+      uploadedImg = img;
+      imgBtn.classList.add('has-img');
+      imgBtn.innerHTML = `<img src="${url}" alt="" />`;
+      storyMode = false;
+      activeShape = 'custom';
+      updateClearVis();
+      computeFormation(true, true);
+    };
+    img.onerror = clearCustom;
+    img.src = url;
+  });
+
+  textInput.addEventListener('input', () => {
+    const chars = Array.from(textInput.value);
+    if (chars.length > 15) textInput.value = chars.slice(0, 15).join('');
+    charBadge.textContent = `${Array.from(textInput.value).length}/15`;
+    updateClearVis();
+  });
+
+  function triggerCustomOrCurrent() {
+    const hasCustom = Boolean(uploadedImg) || textInput.value.trim().length > 0;
+    if (hasCustom) {
+      storyMode = false;
+      activeShape = 'custom';
+      computeFormation(true, true);
+    } else {
+      if (activeShape === 'free') {
+        activeShape = 'heart';
+        setShapeUI('heart');
+      }
+      computeFormation(false, true);
+    }
+  }
+
+  textInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') triggerCustomOrCurrent(); });
+  buildBtn.addEventListener('click', triggerCustomOrCurrent);
+
+  dlBtn.addEventListener('click', () => {
+    let outW = 1200, outH = 1200;
+    if (aspectRatio === '4:5') { outW = 1080; outH = 1350; }
+    else if (aspectRatio === '16:9') { outW = 1920; outH = 1080; }
+    exportCanvas.width = outW;
+    exportCanvas.height = outH;
+
+    const sx = outW / Math.max(1, W);
+    const sy = outH / Math.max(1, H);
+    drawBackdrop(exportCtx, outW, outH, elapsed);
+    for (const b of boids) {
+      const ang = Math.atan2(b.vy, b.vx);
+      drawCreature(exportCtx, b, b.x * sx, b.y * sy, ang, Math.min(sx, sy) * 1.12);
+    }
+    const a = document.createElement('a');
+    a.download = `murmuration-${env}-${paletteKey}-${aspectRatio.replace(':', 'x')}.png`;
+    a.href = exportCanvas.toDataURL('image/png');
+    a.click();
+  });
+
+  function addDragEffects(x, y, vx, vy, isPress) {
+    const spd = Math.hypot(vx, vy);
+    if (isPress || spd > 2.5) {
+      eddies.push({
+        x, y, vx: vx * 0.25, vy: vy * 0.25,
+        spin: (vx >= 0 ? 1 : -1) * (isPress ? 1.15 : 0.65),
+        life: isPress ? 1.15 : 0.55,
+        maxLife: isPress ? 1.15 : 0.55
+      });
+      if (Math.random() < (isPress ? 1 : 0.58)) {
+        spawnTrailParticle(x, y, vx, vy);
+      }
+      if (spd > 14 && Math.random() < 0.28) sound.playChime(y / Math.max(1, H));
+    }
+    if (isPress) {
+      spawnRipple(x, y, getPal().ripple, false);
+      sound.playChime(y / Math.max(1, H));
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const now = performance.now();
+    const isDouble = (now - lastTapTime < 340) && Math.hypot(e.clientX - lastTapPos.x, e.clientY - lastTapPos.y) < 42;
+    lastTapTime = now;
+    lastTapPos = { x: e.clientX, y: e.clientY };
+
+    pointer.x = e.clientX; pointer.y = e.clientY;
+    pointer.vx = 0; pointer.vy = 0;
+    pointer.active = true; pointer.down = true; pointer.holdTime = 0;
+
+    touches.set(e.pointerId, {
+      x: e.clientX, y: e.clientY, vx: 0, vy: 0,
+      down: true, holdTime: 0,
+      trail: [{ x: e.clientX, y: e.clientY, life: 0.65, maxLife: 0.65 }]
+    });
+
+    if (isDouble) {
+      spawnRipple(e.clientX, e.clientY, getPal().ripple, true);
+      for (let k = 0; k < 10; k++) {
+        const ang = (k / 10) * Math.PI * 2;
+        spawnTrailParticle(e.clientX, e.clientY, Math.cos(ang) * 14, Math.sin(ang) * 14);
+      }
+      for (const b of boids) {
+        if (Math.hypot(b.x - e.clientX, b.y - e.clientY) < 160) b.blush = 1;
+      }
+    } else {
+      addDragEffects(e.clientX, e.clientY, 0, 0, true);
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    const prev = touches.get(e.pointerId);
+    const vx = prev ? e.clientX - prev.x : e.clientX - pointer.x;
+    const vy = prev ? e.clientY - prev.y : e.clientY - pointer.y;
+
+    pointer.x = e.clientX; pointer.y = e.clientY;
+    pointer.vx = vx; pointer.vy = vy;
+    pointer.active = true;
+
+    if (prev) {
+      prev.x = e.clientX; prev.y = e.clientY;
+      prev.vx = vx; prev.vy = vy;
+      if (Math.hypot(vx, vy) > 4) prev.holdTime = 0;
+      prev.trail.push({ x: e.clientX, y: e.clientY, life: 0.72, maxLife: 0.72 });
+      if (prev.trail.length > 34) prev.trail.shift();
+      addDragEffects(e.clientX, e.clientY, vx, vy, false);
+    } else if (e.target === canvas) {
+      hoverTrail.push({ x: e.clientX, y: e.clientY, life: 0.45, maxLife: 0.45 });
+      if (hoverTrail.length > 22) hoverTrail.shift();
+      if (Math.hypot(vx, vy) > 8) addDragEffects(e.clientX, e.clientY, vx, vy, false);
+    }
+  });
+
+  const endPointer = (e) => {
+    touches.delete(e.pointerId);
+    if (touches.size === 0) {
+      pointer.down = false;
+      pointer.holdTime = 0;
+    }
+  };
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+  window.addEventListener('pointerleave', () => { pointer.active = false; pointer.down = false; });
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (hasFormation) computeFormation(activeShape === 'custom', false);
+  }
+  window.addEventListener('resize', resize);
+
+  function step(dt) {
+    elapsed += dt;
+    transitionTime = Math.min(transitionDuration, transitionTime + dt);
+    const progress = Math.min(1, transitionTime / transitionDuration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const pal = getPal();
+
+    if (storyMode) {
+      storyTimer += dt;
+      if (storyTimer >= storyInterval) {
+        storyTimer = 0;
+        storyIndex = (storyIndex + 1) % storySequence.length;
+        computeFormation(false, true);
+      }
+    }
+
+    const effectiveShape = storyMode ? storySequence[storyIndex % storySequence.length] : activeShape;
+    const isHeartBeating = hasFormation && (effectiveShape === 'heart' || effectiveShape === 'twin' || effectiveShape === 'moon');
+
+    if (isHeartBeating) {
+      beatCycle = (beatCycle + dt * 0.96) % 1;
+      let pulse = 0;
+      if (beatCycle < 0.14) {
+        pulse = Math.sin((beatCycle / 0.14) * Math.PI) * 0.088;
+      } else if (beatCycle > 0.21 && beatCycle < 0.34) {
+        pulse = Math.sin(((beatCycle - 0.21) / 0.13) * Math.PI) * 0.052;
+      }
+      currentPulseScale = 1 + pulse;
+
+      if (prevBeatPhase > 0.85 && beatCycle < 0.15) {
+        sound.playHeartbeat(false);
+        spawnRipple(formationCenter.x, formationCenter.y, pal.ripple, true);
+      } else if (prevBeatPhase < 0.22 && beatCycle >= 0.22) {
+        sound.playHeartbeat(true);
+      }
+      prevBeatPhase = beatCycle;
+    } else {
+      currentPulseScale += (1 - currentPulseScale) * 0.1;
+    }
+
+    const blinkCycle = elapsed % 4.2;
+    smileBlink = (blinkCycle > 3.92 && blinkCycle < 4.14) ? Math.sin(((blinkCycle - 3.92) / 0.22) * Math.PI) : 0;
+
+    const roseSpin = (effectiveShape === 'rose' && hasFormation) ? elapsed * 0.16 : 0;
+    const cosSpin = Math.cos(roseSpin), sinSpin = Math.sin(roseSpin);
+
+    const isFish = env === 'water';
+    const maxSpeed = hasFormation ? (4.8 + eased * 3.8) : (isFish ? 4.2 : 4.6);
+    const maxForce = hasFormation ? 0.42 : (isFish ? 0.19 : 0.15);
+    const perceptionSq = isFish ? 50 * 50 : 64 * 64;
+    const sepDistSq = isFish ? 16 * 16 : 21 * 21;
+
+    const cellSize = 64;
+    const grid = new Map();
+    for (let i = 0; i < boids.length; i++) {
+      const b = boids[i];
+      const key = `${Math.floor(b.x / cellSize)},${Math.floor(b.y / cellSize)}`;
+      let bucket = grid.get(key);
+      if (!bucket) { bucket = []; grid.set(key, bucket); }
+      bucket.push(b);
+      b.ax = 0; b.ay = 0;
+      b.excited = Math.max(0, b.excited - dt * 1.7);
+      b.blush = Math.max(0, b.blush - dt * 0.7);
+    }
+
+    const activePts = [];
+    if (touches.size > 0) {
+      touches.forEach(t => {
+        t.holdTime += dt;
+        activePts.push(t);
+      });
+      if (touches.size === 2) {
+        const [p1, p2] = activePts;
+        if (Math.hypot(p1.x - p2.x, p1.y - p2.y) < 110 && Math.random() < 0.08) {
+          spawnRipple((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5, pal.ripple, true);
+        }
+      }
+    } else if (pointer.active) {
+      if (pointer.down) pointer.holdTime += dt;
+      activePts.push(pointer);
+    }
+
+    for (let i = 0; i < boids.length; i++) {
+      const b = boids[i];
+      const gx = Math.floor(b.x / cellSize);
+      const gy = Math.floor(b.y / cellSize);
+
+      let aliX = 0, aliY = 0, aliC = 0;
+      let cohX = 0, cohY = 0, cohC = 0;
+      let sepX = 0, sepY = 0;
+
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const bucket = grid.get(`${gx + ox},${gy + oy}`);
+          if (!bucket) continue;
+          const stepK = bucket.length > 14 ? 2 : 1;
+          for (let k = 0; k < bucket.length; k += stepK) {
+            const o = bucket[k];
+            if (o === b) continue;
+            const dx = o.x - b.x;
+            const dy = o.y - b.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq > 0.001 && dSq < perceptionSq) {
+              aliX += o.vx; aliY += o.vy; aliC++;
+              cohX += o.x; cohY += o.y; cohC++;
+              if (dSq < sepDistSq) {
+                const inv = 1 / Math.sqrt(dSq);
+                sepX -= dx * inv * ((sepDistSq - dSq) / sepDistSq);
+                sepY -= dy * inv * ((sepDistSq - dSq) / sepDistSq);
+              }
+            }
+          }
+        }
+      }
+
+      const flockW = hasFormation ? Math.max(0.06, 0.42 * (1 - eased * 0.8)) : 1.0;
+      if (aliC > 0) {
+        const g = isFish ? 0.088 : 0.064;
+        b.applyForce((aliX / aliC - b.vx) * g * flockW, (aliY / aliC - b.vy) * g * flockW);
+      }
+      if (cohC > 0) {
+        const g = isFish ? 0.0046 : 0.0029;
+        b.applyForce((cohX / cohC - b.x) * g * flockW, (cohY / cohC - b.y) * g * flockW);
+      }
+      b.applyForce(sepX * 0.36 * (hasFormation ? 0.28 : 1.0), sepY * 0.36 * (hasFormation ? 0.28 : 1.0));
+
+      if (hasFormation && b.hasTarget) {
+        let dx0 = b.baseTx - formationCenter.x;
+        let dy0 = b.baseTy - formationCenter.y;
+        if (roseSpin) {
+          const rx = dx0 * cosSpin - dy0 * sinSpin;
+          const ry = dx0 * sinSpin + dy0 * cosSpin;
+          dx0 = rx; dy0 = ry;
+        }
+        b.tx = formationCenter.x + dx0 * currentPulseScale;
+        b.ty = formationCenter.y + dy0 * currentPulseScale;
+
+        if (b.isEye && smileBlink > 0.01) {
+          b.ty = b.eyeCenterY + (b.ty - b.eyeCenterY) * (1 - smileBlink * 0.85);
+        }
+
+        if (transitionMode === 'vortex' && progress < 0.85) {
+          const sf = 1 - progress / 0.85;
+          const dxC = b.x - formationCenter.x;
+          const dyC = b.y - formationCenter.y;
+          const dC = Math.max(26, Math.hypot(dxC, dyC));
+          b.applyForce((-dyC / dC) * 0.78 * sf, (dxC / dC) * 0.78 * sf);
+        } else if (transitionMode === 'scatter' && progress < 0.34) {
+          const burst = 1 - progress / 0.34;
+          b.applyForce(b.scatterVx * 0.068 * burst, b.scatterVy * 0.068 * burst);
+        } else if (transitionMode === 'swoop' && progress < 0.7) {
+          const arc = Math.sin((progress / 0.7) * Math.PI) * 0.34;
+          b.applyForce(Math.cos(b.swirlSeed + elapsed * 2.1) * arc, -arc * 0.65);
+        }
+
+        const toX = b.tx - b.x;
+        const toY = b.ty - b.y;
+        const dist = Math.hypot(toX, toY);
+        const pull = 0.028 + eased * 0.078;
+        b.applyForce(toX * pull, toY * pull);
+        if (dist < 20) {
+          b.vx *= 0.83;
+          b.vy *= 0.83;
+          b.applyForce(Math.cos(elapsed * 2.4 + b.swirlSeed) * 0.04, Math.sin(elapsed * 2.8 + b.swirlSeed) * 0.04);
+        }
+      } else {
+        const m = 48, turn = 0.24;
+        if (b.x < m) b.applyForce(turn, 0);
+        if (b.x > W - m) b.applyForce(-turn, 0);
+        if (b.y < m) b.applyForce(0, turn);
+        if (b.y > H - 118) b.applyForce(0, -turn * 1.45);
+      }
+
+      for (let pIdx = 0; pIdx < activePts.length; pIdx++) {
+        const pt = activePts[pIdx];
+        const dx = b.x - pt.x;
+        const dy = b.y - pt.y;
+        const dSq = dx * dx + dy * dy;
+        const rad = pt.down ? 165 : 112;
+        if (dSq < rad * rad && dSq > 0.01) {
+          const d = Math.sqrt(dSq);
+          const nx = dx / d, ny = dy / d;
+          const prox = 1 - d / rad;
+          if (!isFish && pt.down && pt.holdTime > 0.32 && d > 36) {
+            b.applyForce(-nx * prox * 0.42 - ny * prox * 0.52, -ny * prox * 0.42 + nx * prox * 0.52);
+          } else {
+            const push = prox * (pt.down ? (isFish ? 0.92 : 0.7) : 0.32);
+            const swirl = prox * (pt.down ? 0.52 : 0.22);
+            b.applyForce(
+              nx * push - ny * swirl + pt.vx * 0.02 * prox,
+              ny * push + nx * swirl + pt.vy * 0.02 * prox
+            );
+          }
+          b.excited = Math.max(b.excited, prox);
+          if (pt.down) b.blush = Math.max(b.blush, prox * 0.75);
+        }
+      }
+
+      for (let eIdx = 0; eIdx < eddies.length; eIdx++) {
+        const ed = eddies[eIdx];
+        const dx = b.x - ed.x;
+        const dy = b.y - ed.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < 130 * 130 && dSq > 4) {
+          const d = Math.sqrt(dSq);
+          const f = (1 - d / 130) * (ed.life / ed.maxLife);
+          b.applyForce(((-dy / d) * ed.spin + ed.vx * 0.05) * f * 0.72, ((dx / d) * ed.spin + ed.vy * 0.05) * f * 0.72);
+          b.excited = Math.max(b.excited, f);
+        }
+      }
+
+      const accM = Math.hypot(b.ax, b.ay);
+      if (accM > maxForce) { b.ax = (b.ax / accM) * maxForce; b.ay = (b.ay / accM) * maxForce; }
+      b.vx += b.ax; b.vy += b.ay;
+
+      const spd = Math.hypot(b.vx, b.vy);
+      const minSpd = hasFormation ? 0.45 : (isFish ? 2.1 : 1.8);
+      const effMax = maxSpeed + b.excited * 2.4;
+      if (spd > effMax) { b.vx = (b.vx / spd) * effMax; b.vy = (b.vy / spd) * effMax; }
+      else if (spd < minSpd) { const s = spd || 0.01; b.vx = (b.vx / s) * minSpd; b.vy = (b.vy / s) * minSpd; }
+
+      b.x += b.vx; b.y += b.vy;
+      if (b.x < -22) b.x = W + 22;
+      if (b.x > W + 22) b.x = -22;
+      if (b.y < -22) b.y = H - 96;
+      if (b.y > H - 72) b.y = 22;
+
+      b.phase += (isFish ? 0.28 : 0.34) + spd * 0.045 + b.excited * 0.16;
+
+      let dr, dg, db;
+      if (hasFormation && b.hasTarget) {
+        dr = b.tr; dg = b.tg; db = b.tb;
+      } else {
+        const freeC = samplePalette((b.colorSeed + elapsed * 0.04) % 1, 0.1);
+        dr = freeC[0]; dg = freeC[1]; db = freeC[2];
+      }
+      if (b.blush > 0.05) {
+        const [br, bg, bb] = pal.blush;
+        dr += (br - dr) * b.blush;
+        dg += (bg - dg) * b.blush;
+        db += (bb - db) * b.blush;
+      }
+      b.r += (dr - b.r) * 0.08;
+      b.g += (dg - b.g) * 0.08;
+      b.b += (db - b.b) * 0.08;
+    }
+
+    for (let i = eddies.length - 1; i >= 0; i--) {
+      const ed = eddies[i];
+      ed.x += ed.vx * dt * 22; ed.y += ed.vy * dt * 22;
+      ed.vx *= 0.92; ed.vy *= 0.92;
+      ed.life -= dt;
+      if (ed.life <= 0) eddies.splice(i, 1);
+    }
+
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += (rp.heart ? 125 : 175) * dt;
+      rp.alpha -= (rp.heart ? 0.55 : 0.85) * dt;
+      if (rp.alpha <= 0 || rp.r > rp.maxR) ripples.splice(i, 1);
+    }
+
+    for (let i = hoverTrail.length - 1; i >= 0; i--) {
+      hoverTrail[i].life -= dt;
+      if (hoverTrail[i].life <= 0) hoverTrail.splice(i, 1);
+    }
+
+    touches.forEach(t => {
+      for (let i = t.trail.length - 1; i >= 0; i--) {
+        t.trail[i].life -= dt;
+        if (t.trail[i].life <= 0) t.trail.splice(i, 1);
+      }
+    });
+
+    for (let i = trailParticles.length - 1; i >= 0; i--) {
+      const p = trailParticles[i];
+      p.life -= dt;
+      if (p.life <= 0) { trailParticles.splice(i, 1); continue; }
+      if (p.kind === 'bubble') {
+        p.wobble += dt * 5.2;
+        p.x += p.vx + Math.sin(p.wobble) * 0.45;
+        p.y += p.vy;
+        p.vx *= 0.97;
+      } else {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.96;
+        p.vy = p.vy * 0.96 - 0.015;
+        p.rot += p.vRot * dt;
+      }
+    }
+
+    pointer.vx *= 0.8;
+    pointer.vy *= 0.8;
+  }
+
+  function drawBackdrop(tCtx, w, h, t) {
+    const pal = getPal();
+    const grad = tCtx.createRadialGradient(w * 0.5, h * 0.28, 30, w * 0.5, h * 0.52, Math.max(w, h) * 0.85);
+    grad.addColorStop(0, pal.bg[0]);
+    grad.addColorStop(0.54, pal.bg[1]);
+    grad.addColorStop(1, pal.bg[2]);
+    tCtx.fillStyle = grad;
+    tCtx.fillRect(0, 0, w, h);
+
+    tCtx.save();
+    if (env === 'water') {
+      for (let i = 0; i < 4; i++) {
+        const sx = w * (0.2 + i * 0.22) + Math.sin(t * 0.45 + i * 1.7) * 45;
+        const beam = tCtx.createLinearGradient(sx, 0, sx + 90, h * 0.85);
+        beam.addColorStop(0, pal.caustic);
+        beam.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        tCtx.fillStyle = beam;
+        tCtx.beginPath();
+        tCtx.moveTo(sx - 35, 0);
+        tCtx.lineTo(sx + 55, 0);
+        tCtx.lineTo(sx + 160, h * 0.88);
+        tCtx.lineTo(sx - 10, h * 0.88);
+        tCtx.closePath();
+        tCtx.fill();
+      }
+    } else {
+      const auraX = w * 0.5 + Math.sin(t * 0.25) * w * 0.12;
+      const auraY = h * 0.42 + Math.cos(t * 0.2) * 28;
+      const aura = tCtx.createRadialGradient(auraX, auraY, 10, auraX, auraY, Math.min(w, h) * 0.54);
+      aura.addColorStop(0, pal.aura1);
+      aura.addColorStop(0.5, pal.aura2);
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      tCtx.fillStyle = aura;
+      tCtx.fillRect(0, 0, w, h);
+    }
+    tCtx.restore();
+
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      const tw = 0.2 + 0.38 * Math.sin(t * m.speed + m.p);
+      tCtx.fillStyle = `rgba(${pal.mote}, ${tw * 0.48})`;
+      tCtx.beginPath();
+      tCtx.arc(m.nx * w, m.ny * h, m.r, 0, Math.PI * 2);
+      tCtx.fill();
+    }
+  }
+
+  function drawRibbon(trail, isWater) {
+    if (trail.length < 2) return;
+    const pal = getPal();
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 1; i < trail.length; i++) {
+      const p0 = trail[i - 1], p1 = trail[i];
+      const a = Math.max(0, p1.life / p1.maxLife);
+      ctx.strokeStyle = `rgba(${pal.ribbon}, ${a * (isWater ? 0.42 : 0.48)})`;
+      ctx.lineWidth = (isWater ? 8.5 : 4.2) * a;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHeartPath(tCtx, cx, cy, scale) {
+    tCtx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const t = (i / 48) * Math.PI * 2;
+      const [hx, hy] = heartXY(t);
+      const px = cx + hx * scale;
+      const py = cy + hy * scale;
+      if (i === 0) tCtx.moveTo(px, py);
+      else tCtx.lineTo(px, py);
+    }
+    tCtx.closePath();
+  }
+
+  function drawCreature(tCtx, b, x, y, angle, scaleMult = 1) {
+    const s = b.size * scaleMult;
+    const r = Math.round(b.r), g = Math.round(b.g), bl = Math.round(b.b);
+    const fill = `rgb(${r},${g},${bl})`;
+
+    tCtx.save();
+    tCtx.translate(x, y);
+    tCtx.rotate(angle);
+    tCtx.scale(s, s);
+
+    if (env === 'water') {
+      const tailWag = Math.sin(b.phase) * 4.2;
+      tCtx.fillStyle = `rgba(${r},${g},${bl},0.78)`;
+      tCtx.beginPath();
+      tCtx.moveTo(-5.8, 0);
+      tCtx.lineTo(-13.2, -4.8 + tailWag);
+      tCtx.lineTo(-10.6, tailWag * 0.5);
+      tCtx.lineTo(-13.2, 4.8 + tailWag);
+      tCtx.closePath();
+      tCtx.fill();
+
+      tCtx.fillStyle = fill;
+      tCtx.beginPath();
+      tCtx.ellipse(0, 0, 7.5, 3.2, 0, 0, Math.PI * 2);
+      tCtx.fill();
+
+      tCtx.fillStyle = `rgba(${r},${g},${bl},0.55)`;
+      tCtx.beginPath();
+      tCtx.moveTo(-2, -2.6);
+      tCtx.lineTo(1.5, -6.1);
+      tCtx.lineTo(3.4, -2.4);
+      tCtx.closePath();
+      tCtx.fill();
+    } else {
+      const wave = Math.sin(b.phase);
+      const bs = 4.9;
+      tCtx.fillStyle = fill;
+      tCtx.beginPath();
+      tCtx.moveTo(bs * 1.25, 0);
+      tCtx.quadraticCurveTo(bs * 0.25, -bs * (0.44 + wave * 0.9), -bs * 0.65, -bs * (0.24 + wave * 0.8));
+      tCtx.lineTo(-bs * 1.15, 0);
+      tCtx.lineTo(-bs * 0.65, bs * (0.24 + wave * 0.8));
+      tCtx.quadraticCurveTo(bs * 0.25, bs * (0.44 + wave * 0.9), bs * 1.25, 0);
+      tCtx.closePath();
+      tCtx.fill();
+    }
+    tCtx.restore();
+  }
+
+  function render() {
+    drawBackdrop(ctx, W, H, elapsed);
+
+    const pal = getPal();
+    const isWater = env === 'water';
+
+    drawRibbon(hoverTrail, isWater);
+    touches.forEach(t => drawRibbon(t.trail, isWater));
+
+    for (let i = 0; i < trailParticles.length; i++) {
+      const p = trailParticles[i];
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      if (p.kind === 'bubble') {
+        ctx.strokeStyle = `rgba(${pal.particle}, ${a * 0.72})`;
+        ctx.fillStyle = `rgba(${pal.particle}, ${a * 0.14})`;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255, 255, 255, ${a * 0.75})`;
+        ctx.beginPath();
+        ctx.arc(p.x - p.r * 0.32, p.y - p.r * 0.32, p.r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = `rgba(${pal.particle}, ${a * 0.68})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size, p.size * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    for (let i = 0; i < ripples.length; i++) {
+      const rp = ripples[i];
+      ctx.save();
+      ctx.strokeStyle = `rgba(${rp.color}, ${rp.alpha.toFixed(3)})`;
+      ctx.lineWidth = rp.heart ? 1.8 : 1.4;
+      if (rp.heart) {
+        drawHeartPath(ctx, rp.x, rp.y, rp.r * 0.82);
+      } else {
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let i = 0; i < boids.length; i++) {
+      const b = boids[i];
+      drawCreature(ctx, b, b.x, b.y, Math.atan2(b.vy, b.vx), 1);
+    }
+  }
+
+  // URL parameters for personalized surprise links (?text=Name&shape=story&env=sky&palette=sunset)
+  function applyUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    const pEnv = params.get('env');
+    if (pEnv === 'water' || pEnv === 'fish') {
+      env = 'water';
+      document.getElementById('envLabel').textContent = 'Water · Fish';
+      const envDd = document.querySelector('.dd[data-dd="env"]');
+      envDd.querySelectorAll('.dd-item').forEach(i => i.classList.toggle('active', i.dataset.val === 'water'));
+      applyPaletteUI('biolume');
+    }
+    const pPal = params.get('palette') || params.get('theme');
+    if (pPal && PALETTES[pPal]) {
+      userLockedPalette = true;
+      applyPaletteUI(pPal);
+    }
+    const pText = params.get('text') || params.get('to');
+    if (pText) {
+      textInput.value = Array.from(pText).slice(0, 15).join('');
+      charBadge.textContent = `${Array.from(textInput.value).length}/15`;
+      activeShape = 'custom';
+      updateClearVis();
+    }
+    const pShape = params.get('shape');
+    if (pShape && shapeLabels[pShape]) {
+      activeShape = pShape;
+      storyMode = (pShape === 'story');
+      setShapeUI(pShape);
+    }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    if (!autoDemoDone && !hasFormation && elapsed >= 2.2) {
+      autoDemoDone = true;
+      computeFormation(activeShape === 'custom', true);
+    }
+
+    step(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  applyPaletteUI('rose');
+  applyUrlParams();
+  resize();
+  syncBoidCount(targetCount);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
