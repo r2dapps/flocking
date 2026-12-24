@@ -6,6 +6,8 @@ It works on **desktop (mouse)** and **mobile (multi-touch)**. There are no depen
 
 **Live demo:** https://r2dapps.github.io/flocking/
 
+[![Flock: a heart made of hundreds of glowing birds](og-image.jpg)](https://r2dapps.github.io/flocking/)
+
 ---
 
 ## Quick Start
@@ -108,6 +110,32 @@ A link with words opens as a surprise automatically. Add `mode=open` to skip tha
 - `https://r2dapps.github.io/flocking/?to=Forever%20/%20💍&world=water&theme=pearl&motion=pulse`
 
 > Copy the link from the live demo, not from a downloaded copy. A link to a file on your computer only works on that computer.
+
+---
+
+## Link Previews
+
+When you paste the link into a chat or post, it unfolds into a rich preview card with this title, a short description and the glowing heart image above:
+
+> **Flock ♡ — Make the Sky Say I Love You**
+> Birds, fish, fireflies and moths that flock into a beating heart, a name or anything you draw. Tap to open your surprise ♡
+
+It works in **WhatsApp, Telegram, iMessage, Instagram DMs, Facebook, Messenger, X (Twitter), LinkedIn, Discord, Slack and Signal**. It uses standard Open Graph and Twitter Card tags with a 1200×630 preview image.
+
+Every link shows the same card, including personal surprise links with `?to=…`. The words inside stay a secret until it's opened.
+
+### Preview not showing?
+
+Chat apps **remember a link's preview the first time anyone shares it**. If a link was shared before the preview existed, the app keeps showing a bare link. To refresh it:
+
+| App | How to refresh |
+| :--- | :--- |
+| **Telegram** | Send the link to [@WebpageBot](https://t.me/WebpageBot) in Telegram. It fetches the page again and updates the preview for everyone. Then paste the link again. |
+| **WhatsApp, Facebook, Messenger, Instagram** | Open the [Sharing Debugger](https://developers.facebook.com/tools/debug/), paste the link and press **Scrape Again**. |
+| **LinkedIn** | Paste the link into the [Post Inspector](https://www.linkedin.com/post-inspector/). |
+| **X, Discord, Slack, iMessage** | These refresh on their own after a while. |
+
+**Quick fix in any app:** add anything to the end of the link, such as `https://r2dapps.github.io/flocking/?v=2`. The app sees a new link and fetches a fresh preview. The page opens exactly the same.
 
 ---
 
